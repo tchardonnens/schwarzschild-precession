@@ -1,193 +1,121 @@
-import numpy
-import math
-import astropy.units as u
-import astropy.constants as const
-import rebound
-from galpy.orbit import Orbit
-from galpy.util import bovy_coords
-from galpy.potential import KeplerPotential
-import matplotlib.animation as animation
-from IPython.display import HTML
-import matplotlib as mpl
+"""Regenerate every figure and the animation: python precession.py [--no-gif]"""
+import argparse
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from galpy.util import bovy_plot
-bovy_plot.bovy_print(axes_labelsize=17.,text_fontsize=12.,
-                     xtick_labelsize=15.,ytick_labelsize=15.)
-_SAVE_GIFS= False
+import numpy as np
+from matplotlib.animation import FuncAnimation, PillowWriter
+from matplotlib.ticker import FuncFormatter
 
-R0= 8246.7*u.pc
-vo= 220.*u.km/u.s
-MSgrA= 4.261*10**6*u.Msun
-sim= rebound.Simulation()
-sim.units= ('AU', 'yr', 'Msun')
-# GC
-sim.add(m=MSgrA.to_value(u.Msun))
-# S2
-sim.add(m=0.,
-        a=(125.058*u.mas*R0).to_value(u.AU,equivalencies=u.dimensionless_angles()),
-        e=0.884649,
-        inc=(134.567*u.deg).to_value(u.rad),
-        omega=(66.263*u.deg).to_value(u.rad),
-        Omega=(228.171*u.deg).to_value(u.rad),
-        T=(8.37900*u.yr).to_value(u.yr)-0.35653101)
+from s2orbit import BR_GAMMA_HZ, GRAVITY_2020, simulate
+from s2orbit.model import C_KM_S
 
-ogc= Orbit([0.,0.,0.,0.,0.,0.],ro=R0,vo=vo)
+OUT = Path(__file__).parent / "figures"
+INK, RED, BLUE, GREY = "#141414", "#d0311e", "#1d4fd7", "#8a8a86"
+plt.rcParams.update({
+    "figure.facecolor": "white", "axes.edgecolor": INK, "axes.labelcolor": INK, "text.color": INK,
+    "axes.spines.top": False, "axes.spines.right": False, "font.size": 11, "legend.frameon": False,
+    "savefig.dpi": 160, "savefig.bbox": "tight", "axes.titlelocation": "left", "axes.titlesize": 12,
+})
 
-pt= sim.particles[1]
-o= Orbit([(ogc.ra()*u.deg+(pt.y*u.AU/R0).to(u.deg,equivalencies=u.dimensionless_angles())).to_value(u.deg),
-          (ogc.dec()*u.deg+(pt.x*u.AU/R0).to(u.deg,equivalencies=u.dimensionless_angles())).to_value(u.deg),
-          (ogc.dist()*u.kpc+pt.z*u.AU).to_value(u.kpc),
-          (ogc.pmra()*(u.mas/u.yr)+(pt.vy*u.AU/u.yr/R0).to(u.mas/u.yr,equivalencies=u.dimensionless_angles())).to_value(u.mas/u.yr),
-          (ogc.pmdec()*(u.mas/u.yr)+(pt.vx*u.AU/u.yr/R0).to(u.mas/u.yr,equivalencies=u.dimensionless_angles())).to_value(u.mas/u.yr),
-          (ogc.vlos()*(u.km/u.s)+pt.vz*u.AU/u.yr).to_value(u.km/u.s)],radec=True,ro=R0,vo=vo)
 
-periods= 2.
-times= numpy.linspace(0.,periods*16.0455,100001)*u.yr # 2 periods
-kp= KeplerPotential(amp=MSgrA,ro=R0)
-o.integrate(times,kp)
+def sky_axes(ax):
+    ax.plot(0, 0, "+", color=INK, ms=14, mew=1.6)
+    ax.annotate("Sgr A*", (0, 0), (8, -14), textcoords="offset points")
+    ax.set(xlabel="ΔRA (arcsec), east to the left", ylabel="ΔDec (arcsec)")
+    ax.set_aspect("equal")  # equal scales: the original plots stretched the ellipse
+    ax.invert_xaxis()
 
-mpl.rcParams['figure.figsize'] = (5., 10.)
-o.plot(d1='(ra-{})*{}'.format(ogc.ra(),
-                              (u.deg/u.arcsec).to(u.dimensionless_unscaled,equivalencies=u.dimensionless_angles())),
-       d2='(dec-{})*{}'.format(ogc.dec(),
-                              (u.deg/u.arcsec).to(u.dimensionless_unscaled,equivalencies=u.dimensionless_angles())),
-      xlabel=r'$\Delta \mathrm{RA}\,(\mathrm{arcsec})$',
-      ylabel=r'$\Delta \mathrm{Dec}\,(\mathrm{arcsec})$')
 
-plt.plot([0.],[0.],'k+',ms=30.)
-plt.xlim(0.055,-0.075)
-plt.ylim(-0.03,0.21)
+def orbit_figure():
+    fig, (a, b) = plt.subplots(1, 2, figsize=(9.5, 7), sharey=True)
+    newton = simulate(GRAVITY_2020.with_(f_sp=0), 4, n=8001)
+    a.plot(*newton.sky, color=INK, lw=1.2)
+    a.set_title("Newton: the ellipse closes")
+    gr = simulate(GRAVITY_2020, 9, n=20001)
+    b.plot(*gr.sky, color=RED, lw=0.8)
+    b.set_title("General relativity: nine orbits, true scale")
+    for ax in (a, b):
+        sky_axes(ax)
+    b.set_ylabel("")
+    fig.savefig(OUT / "orbit.png")
 
-from galpy.potential.DissipativeForce import DissipativeForce
-from astropy.constants import c
-c = c.to_value(u.km/u.s)
-class SchwarzschildPrecessionForce(DissipativeForce):
-    def __init__(self,amp=1.,fsp=1.,gamma=1.,beta=1.,ro=None,vo=None):
-        DissipativeForce.__init__(self,amp=amp,ro=ro,vo=vo,
-                                  amp_units='mass')
-        self._fsp= fsp
-        self._gamma= gamma
-        self._beta= beta
-    # Following functions implement the vec{r}/r and \vec{v} parts, respectively
-    def _force_firstterm(self,r,v):
-        return 1./(c/self._vo)**2./r**3.*(2.*(self._gamma+self._beta)*self._amp/r-self._gamma*v**2.)
-    def _force_secondterm(self,r,vr):
-        return 2.*(1.+self._gamma)/(c/self._vo)**2./r**2.*vr
-    # Now compute the three projections of the forve
-    def _Rforce(self,R,z,phi=0.,t=0.,v=None):
-        r= numpy.sqrt(R**2.+z**2.)
-        vr= R/r*v[0]+z/r*v[2]
-        vmag= numpy.sqrt(v[0]**2.+v[1]**2.+v[2]**2.)
-        return self._fsp*(self._force_firstterm(r,vmag)*R+self._force_secondterm(r,vr)*v[0])
-    def _zforce(self,R,z,phi=0.,t=0.,v=None):
-        r= numpy.sqrt(R**2.+z**2.)
-        vr= R/r*v[0]+z/r*v[2]
-        vmag= numpy.sqrt(v[0]**2.+v[1]**2.+v[2]**2.)
-        return self._fsp*(self._force_firstterm(r,vmag)*z+self._force_secondterm(r,vr)*v[2])
-    def _phiforce(self,R,z,phi=0.,t=0.,v=None):
-        r= numpy.sqrt(R**2.+z**2.)
-        vr= R/r*v[0]+z/r*v[2]
-        return self._fsp*(self._force_secondterm(r,vr)*v[1]*R)
 
-sp= SchwarzschildPrecessionForce(amp=MSgrA,ro=R0,fsp=1.)
+def velocity_figure():
+    o = simulate(GRAVITY_2020, 4, n=40001)
+    fig, ax = plt.subplots(figsize=(9, 4))
+    ax.axhline(0, color=GREY, lw=0.8)
+    ax.plot(o.t_obs, o.v_r, color=INK, lw=1.3)
+    ax.set(xlabel="Year observed", ylabel="Line-of-sight velocity (km/s)",
+           title="Line-of-sight velocity (positive = moving away)")
+    fig.savefig(OUT / "line-of-sight-velocity.png")
 
-periods = 4.
-times= numpy.linspace(0.,periods*16.0455,1001)*u.yr
-o.integrate(times,kp)
-osp= o()
-osp.integrate(times,kp+sp)
 
-mpl.rcParams['figure.figsize'] = (5., 10.)
-osp.plot(
-        d1='(ra-{})*{}'.format(ogc.ra(),
-        (u.deg/u.arcsec).to(u.dimensionless_unscaled,equivalencies=u.dimensionless_angles())),
-        d2='(dec-{})*{}'.format(ogc.dec(),
-        (u.deg/u.arcsec).to(u.dimensionless_unscaled,equivalencies=u.dimensionless_angles())),
-        xlabel=r'$\Delta \mathrm{RA}\,(\mathrm{arcsec})$',
-        ylabel=r'$\Delta \mathrm{Dec}\,(\mathrm{arcsec})$')
+def frequency_figure():
+    o = simulate(GRAVITY_2020, 1, n=60001)
+    s = o.shift
+    fig, (a, b) = plt.subplots(2, 1, figsize=(9, 7), sharex=True)
+    a.axhline(BR_GAMMA_HZ / 1e12, color=GREY, lw=0.8)
+    a.annotate("emitted (Brackett-γ)", (o.t_obs[0], BR_GAMMA_HZ / 1e12), (0, 5), textcoords="offset points",
+               color="#666662")
+    a.plot(o.t_obs, s.received() / 1e12, color=INK, lw=1.4)
+    a.set(ylabel="Frequency received (THz)", title="What a telescope receives")
+    b.stackplot(o.t_obs, s.gravitational * C_KM_S, s.transverse * C_KM_S, colors=[RED, "#f0a79b"],
+                labels=["Gravitational (Einstein)", "Transverse Doppler (2nd order)"])
+    b.set(xlabel="Year observed", ylabel="Extra redshift (km/s)", title="The relativistic part alone")
+    b.legend(loc="upper right")
+    fig.savefig(OUT / "frequency-shift.png")
 
-plt.plot([0.],[0.],'k+',ms=30.)
-plt.xlim(0.075,-0.095)
-plt.ylim(-0.03,0.21)
-plt.title("Orbite de S2 autour de SgrA*")
 
-plt.plot(o.time()*u.yr,o.vlos(times))
-plt.xlabel(r'$t\ (\mathrm{year})$')
-plt.ylabel(r'$V_{\mathrm{los}}\,(\mathrm{km\,s}^{-1})$');
-print(min(o.vlos(times)), max(o.vlos(times)))
+def kink_figure():
+    o = simulate(GRAVITY_2020, 2, n=60001)
+    fig, ax = plt.subplots(figsize=(9, 4))
+    ax.plot(o.t_emit, np.degrees(o.periapsis_angle) * 60, color=RED, lw=1.6)
+    ax.set(xlabel="Year", ylabel="Turn of the ellipse (arcmin)",
+           title="The ellipse turns in steps, one per closest approach")
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.0f}′"))
+    fig.savefig(OUT / "precession-steps.png")
 
-fe = 1.36*10**14 # Fréquence d'émission de S2
-vr = 7700.
-v = 4000.
-fr = (fe*(1-(vr/c)+(vr**2/c**2)-(v**2/(2*c**2))))
-print("Frequency emmited by S2:", "{:.2e}".format(fe))
-print("Frequency received on Earth: "+"{:.2e}".format(fr))
-print("Frequency shift:", "{:.2e}".format(fe-fr))
 
-nperiods= 120.
-times= numpy.linspace(0.,nperiods*16.0455,1000001)*u.yr # n périodes
-o.integrate(times[times < 16.0455*u.yr],kp)
-osp= o()
-osp.integrate(times,kp+sp)
+def animation(boost=60, laps=6, frames=150):
+    """Sky track with the turn of the ellipse drawn `boost` times larger; numbers are true."""
+    o = simulate(GRAVITY_2020, laps, n=24001)
+    turn = (boost - 1) * o.periapsis_angle
+    x, y = o.plane[:2]
+    east, north, _ = o._rotate(x * np.cos(turn) - y * np.sin(turn), x * np.sin(turn) + y * np.cos(turn))
+    ra, dec = east / o.star.distance, north / o.star.distance
+    f = o.shift.received() / 1e12
+    fig, ax = plt.subplots(figsize=(5.4, 6))
+    sky_axes(ax)
+    pad = 0.015
+    ax.set_xlim(ra.max() + pad, ra.min() - pad)
+    ax.set_ylim(dec.min() - pad, dec.max() + pad)
+    ax.set_title(f"S2 around Sgr A*, precession drawn ×{boost}")
+    trail, = ax.plot([], [], color=GREY, lw=0.9)
+    star, = ax.plot([], [], "o", ms=8, color=INK)
+    label = ax.text(0.02, 0.02, "", transform=ax.transAxes, va="bottom")
+    # Mix of time and swept angle, so the fast pericentre passage is visible
+    sweep = np.unwrap(np.arctan2(y, x))
+    pace = (o.t_emit - o.t_emit[0]) / np.ptp(o.t_emit) + (sweep - sweep[0]) / (sweep[-1] - sweep[0])
+    picks = np.searchsorted(pace, np.linspace(0, pace[-1], frames, endpoint=False))
 
-def delta_ra(ra):
-    return (ra-ogc.ra())*(u.deg/u.arcsec).to(u.dimensionless_unscaled,equivalencies=u.dimensionless_angles())
-def delta_dec(dec):
-    return (dec-ogc.dec())*(u.deg/u.arcsec).to(u.dimensionless_unscaled,equivalencies=u.dimensionless_angles())
+    def update(i):
+        trail.set_data(ra[: i + 1], dec[: i + 1])
+        star.set_data([ra[i]], [dec[i]])
+        star.set_color(RED if o.shift.total[i] > 0 else BLUE)
+        label.set_text(f"{o.t_obs[i]:.1f}\n{f[i]:.3f} THz received\nshift {f[i] - BR_GAMMA_HZ / 1e12:+.3f} THz")
 
-mpl.rcParams['figure.figsize'] = (6., 7.)
+    FuncAnimation(fig, update, frames=picks).save(OUT / "S2-SgrA.gif", PillowWriter(fps=20), dpi=90)
 
-fig, ax= plt.subplots()
-line2 = plt.plot([0.],[0.],'k+',ms=10.)
 
-plt.xlabel(r'$\Delta \mathrm{RA}\,(\mathrm{arcsec})$')
-plt.ylabel(r'$\Delta \mathrm{Dec}\,(\mathrm{arcsec})$')
-plt.xlim(0.075,-0.25)
-plt.ylim(-0.19,0.26)
-
-nstride= round(len(times)/nperiods)+1
-
-line,= ax.plot(delta_ra(osp.ra(times[:nstride])),delta_dec(osp.dec(times[:nstride])),'-')
-
-orbitValue= ax.annotate(r'$\mathrm{year}=%.0f$' % (2010.),
-                 (0.05,0.05),xycoords='axes fraction',
-                 horizontalalignment='left',verticalalignment='bottom',size=18.)
-redshiftValue= ax.annotate(r'$\mathrm{Frequency\ shift}=%s$' % (0.),
-                 (0.05,0.05),xycoords='axes fraction',
-                 horizontalalignment='left',verticalalignment='top',size=18.)
-
-plt.legend(frameon=False,fontsize=18.,loc='upper right')
-
-def update(i):
-    minRange= int(round((i+0.5)*nstride))
-    maxRange= int(round((i+1.5)*nstride))
-    line.set_xdata(delta_ra(osp.ra(times[minRange:maxRange])))
-    line.set_ydata(delta_dec(osp.dec(times[minRange:maxRange])))
-    orbitValue.set_text(r'$\mathrm{Year}=%.0f$' % (round(2010.35653101+times[i*nstride].to_value(u.yr),-1)))
-    v = o.vlos(times[i])
-    # Changing v for Vlos
-    fr = (fe*(1-(vr/c)+(vr**2/c**2)-(v**2/(2*c**2))))
-    shift = "{:.6e}".format(fe-fr)
-    redshiftValue.set_text(r'$\mathrm{Frequency\ shift}=%s$' % shift)
-    progress = (round(i*100/nperiods))
-    if progress%10==0:
-        print(progress, "%")
-    return (line,)
-
-anim = animation.FuncAnimation(fig,update,frames=len(times)//nstride,interval=1,blit=True,repeat=True)
-plt.tight_layout()
-anim.save('S2-SgrA.gif',writer='ffmpeg',dpi=200)
-plt.close()
-
-def distance(ra, dec):
-    return abs(delta_dec(dec)/delta_ra(ra))
-
-def fr(v):
-    return (fe*(1-(vr/c)+(vr**2/c**2)-(v**2/(2*c**2))))
-
-fig, ax= plt.subplots()
-
-plt.xlabel(r'$\mathrm{Time}\,(\mathrm{years})$')
-plt.ylabel(r'$\mathrm{Frequency Received}\,(\mathrm{Hz})$')
-
-line,= ax.plot(times[:nstride],fr(o.vlos(times[:nstride])),'-')
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--no-gif", action="store_true", help="skip the animation")
+    args = ap.parse_args()
+    OUT.mkdir(exist_ok=True)
+    orbit_figure(); velocity_figure(); frequency_figure(); kink_figure()
+    if not args.no_gif:
+        animation()
+    print(f"Figures written to {OUT}")
