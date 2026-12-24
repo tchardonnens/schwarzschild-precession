@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Schwarzschild precession</title>
+<meta name="claude:search" content="Interactive explainer and simulation of the star S2 orbiting the black hole Sgr A*. Play the orbit, exaggerate its relativistic precession, watch a spectral line shift, and compare Newton with general relativity. Looks like an astronomer's photographic plate in ink, red and blue. Also known as: S2 orbit simulator, gravitational redshift demo, general relativity visualisation.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;700&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+/* An astronomer's glass plate: ink stars on pale emulsion by day, the positive print at night. Red recedes, blue approaches. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbfa,#121213);--plate:light-dark(#dddddA,#050506);--ink:light-dark(#141414,#f0f0ed);--soft:light-dark(#565653,#a9a9a4);--line:light-dark(#c4c4bf,#3a3a3c);--red:light-dark(#c92c1a,#ff7461);--pale:light-dark(#eda396,#8f3428);--blue:light-dark(#1d4fd7,#8ba6ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(40px,6vw,84px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+h1,h2{font-family:"STIX Two Text",Georgia,serif;font-weight:600;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,52px)}h2{font-size:clamp(30px,3.6vw,42px)}h3{font-size:17px;margin:0 0 4px}
+p{margin:14px 0;max-width:66ch}a{color:inherit;text-underline-offset:3px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:clamp(24px,4vw,56px);align-items:start;margin-top:26px}.two>p,.two p:first-child{margin-top:0}
+.scroll,pre{overflow-x:auto}code,pre{font:14px/1.6 ui-monospace,Menlo,monospace}
+svg{display:block;width:100%}svg text{font:13px "Libre Franklin",sans-serif;fill:var(--soft)}
+button{font:600 15px "Libre Franklin",sans-serif;color:inherit;background:none;border:1.5px solid currentColor;min-height:44px;padding:0 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg{display:flex}.seg button{flex:1;padding:0 6px;border-color:var(--ink)}.seg button+button{border-left:0}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--ink);cursor:pointer}
+label,.lab{display:block;font-weight:600;font-size:14px;margin-top:12px}.note{font-size:14px;color:var(--soft)}
+math{font-size:1.15em}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-top:1px solid var(--line)}.stack td{border:0!important;padding:3px 0!important}.stack td:first-child{font-weight:600}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#top{background:var(--plate);padding:0 max(3vw,16px) 28px}
+nav{display:flex;gap:22px;align-items:center;min-height:56px;font-size:15px;white-space:nowrap;overflow-x:auto}nav>*{flex:none}nav b{margin-right:auto;padding-right:16px}nav a{text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline}
+#hero{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:clamp(18px,3vw,44px);align-items:center}
+#sky{display:block;width:100%;height:min(76vh,720px);touch-action:pan-y}
+#hero p{margin:14px 0 6px}
+#read{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin:18px 0 4px;font-size:14px;color:var(--soft)}#read b{display:block;color:var(--ink);font-size:21px;font-variant-numeric:tabular-nums;line-height:1.2}
+#spec{position:relative;height:44px;margin-top:6px;background:linear-gradient(90deg,#1d4fd7,#7d4fae 45%,#c92c1a);overflow:hidden}
+#spec i{position:absolute;top:0;bottom:0;left:0;width:5px;background:#050506}#spec s{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed #fff}
+.row{display:flex;gap:8px;align-items:center;margin-top:8px}.row button{flex:none;min-width:84px}
+@media(max-width:820px){#hero{grid-template-columns:minmax(0,1fr)}#hero>div{order:-1;display:contents}#hero h1{order:-3}#hero .lead{order:-2;margin:0}#sky{height:58vh;order:-1}#hero .ui{order:0}}
+</style>
+<header id="top"><nav class="in" aria-label="Sections"><b>Schwarzschild precession</b><a href="#light">Light</a><a href="#why">Why it turns</a><a href="#proof">Evidence</a><a href="#fixed">Fixes</a><a href="#run">Run it</a><a href="https://github.com/tchardonnens/schwarzschild-precession">GitHub</a></nav>
+<div id="hero" class="in">
+<canvas id="sky" role="img" aria-label="Simulated orbit of the star S2 around the black hole Sagittarius A*"></canvas>
+<div><h1>Every 16 years, S2 comes back to a slightly different orbit</h1>
+<p class="lead">S2 circles the four-million-solar-mass black hole at the centre of our galaxy. Newton says its ellipse should stay put. Einstein says it turns by 12 arcminutes a lap.</p>
+<div class="ui">
+<span class="lab" id="l1">Precession as drawn</span><div class="seg" id="boost" role="group" aria-labelledby="l1"></div>
+<span class="lab" id="l2">Seen from</span><div class="seg" id="view" role="group" aria-labelledby="l2"></div>
+<div class="row"><button id="play">Pause</button><input type="range" id="time" min="0" max="1" step="0.0005" value="0" aria-label="Date"><button id="peri">2018 flyby</button></div>
+<div id="read"></div>
+<span class="lab" id="lam"></span><div id="spec" role="img" aria-label="Position of the hydrogen line between blue and red"><s></s><i></i></div>
+<p class="note" style="margin:6px 0 0">Dashed: the line at rest, 2.1661 µm. Colours are symbolic, since this is infrared light. The exaggeration changes only the drawing; every number is from the true orbit.</p>
+</div></div></div></header>
+
+<section class="band" id="light"><div class="in">
+<h2>Its light carries three shifts at once</h2>
+<div class="two"><p>As S2 falls toward the black hole it also rushes away from us, so its light arrives stretched to lower frequency. Within months it has swung round and the light arrives compressed. That is the ordinary Doppler effect, and it dominates.</p>
+<p>Two smaller shifts always point to the red. Moving clocks run slow (the transverse Doppler effect), and so do clocks deep in gravity (the Einstein effect). Both peak at closest approach, where they are almost equal.</p></div>
+<div class="scroll"><math display="block"><mfrac><msub><mi>f</mi><mtext>emitted</mtext></msub><msub><mi>f</mi><mtext>received</mtext></msub></mfrac><mo>≈</mo><mn>1</mn><mo>+</mo><munder><munder><mfrac><msub><mi>v</mi><mi>r</mi></msub><mi>c</mi></mfrac><mo stretchy="true">⏟</mo></munder><mtext>Doppler</mtext></munder><mo>+</mo><munder><munder><mfrac><msup><mi>v</mi><mn>2</mn></msup><mrow><mn>2</mn><msup><mi>c</mi><mn>2</mn></msup></mrow></mfrac><mo stretchy="true">⏟</mo></munder><mtext>transverse</mtext></munder><mo>+</mo><munder><munder><mfrac><mrow><mi>G</mi><mi>M</mi></mrow><mrow><mi>r</mi><msup><mi>c</mi><mn>2</mn></msup></mrow></mfrac><mo stretchy="true">⏟</mo></munder><mtext>Einstein</mtext></munder></math></div>
+<div class="seg" id="zoom" role="group" aria-label="Time range" style="max-width:380px;margin:26px 0 18px"></div>
+<div class="two"><figure style="margin:0"><h3>Frequency received</h3><span class="note" id="n1">THz, Brackett-γ line of hydrogen</span><svg id="c1" height="320" role="img" aria-label="Received frequency falls to 136.5 THz in 2018 then jumps to 139.3 THz"></svg></figure>
+<figure style="margin:0"><h3>The relativistic part alone</h3><span class="note" id="n2">km/s of extra redshift</span><svg id="c2" height="320" role="img" aria-label="Gravitational and transverse redshift, peaking at 206 km/s in 2018"></svg></figure></div>
+</div></section>
+
+<style>#key{background:#c92c1a;color:#fff}#key .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:28px}#key b{display:block;font:600 clamp(38px,3.6vw,46px)/1 "STIX Two Text",Georgia,serif;margin-bottom:8px}#key.band{padding-block:clamp(32px,4vw,56px)}</style>
+<section class="band" id="key" aria-label="S2 at closest approach"><div class="in">
+<div><b>119 au</b>closest approach, about four times Neptune's distance from the Sun</div>
+<div><b>7,736 km/s</b>top speed, 2.6% of the speed of light</div>
+<div><b>206 km/s</b>peak relativistic redshift, half gravity and half speed</div>
+<div><b>2034.4</b>the next closest approach in this model</div></div></section>
+
+<style>#mix{border-top:2px solid var(--ink);padding-top:14px}#mix output{font-weight:400;float:right;font-variant-numeric:tabular-nums}#turn{font:600 clamp(44px,6vw,68px)/1 "STIX Two Text",Georgia,serif}
+.log{display:grid;grid-template-columns:minmax(110px,190px) 1fr 82px;gap:10px 14px;align-items:center;margin-top:20px}.log i{display:block;height:20px;background:var(--ink)}.log .me{background:var(--red)}.log span:has(i){background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 20%)}.log b{text-align:right;font-variant-numeric:tabular-nums}</style>
+<section class="band" id="why"><div class="in">
+<h2>The orbit turns in steps, not steadily</h2>
+<div class="two"><div>
+<p>Close to the black hole, gravity is slightly stronger than Newton's inverse-square law allows. S2 is swung through a little more than a full turn before it climbs away again, so the far end of the ellipse moves forward, in the direction of travel.</p>
+<p>The extra pull fades quickly with distance. About 88% of each lap's turn happens within a year either side of closest approach, and the other 14 years share the rest.</p>
+<div class="scroll"><math display="block"><mover><mi>a</mi><mo>→</mo></mover><mo>=</mo><mo>−</mo><mfrac><mrow><mi>G</mi><mi>M</mi></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac><mover><mi>r</mi><mo>^</mo></mover><mo>+</mo><msub><mi>f</mi><mtext>SP</mtext></msub><mfrac><mrow><mi>G</mi><mi>M</mi></mrow><mrow><msup><mi>c</mi><mn>2</mn></msup><msup><mi>r</mi><mn>2</mn></msup></mrow></mfrac><mrow><mo>[</mo><mrow><mo>(</mo><mfrac><mrow><mn>4</mn><mi>G</mi><mi>M</mi></mrow><mi>r</mi></mfrac><mo>−</mo><msup><mi>v</mi><mn>2</mn></msup><mo>)</mo></mrow><mover><mi>r</mi><mo>^</mo></mover><mo>+</mo><mn>4</mn><mover><mi>r</mi><mo>˙</mo></mover><mover><mi>v</mi><mo>→</mo></mover><mo>]</mo></mrow></math></div>
+<p class="note">The first term is Newton. The second is Einstein's first correction, multiplied by a dial f<sub>SP</sub>: 0 switches relativity off, 1 is general relativity.</p></div>
+<div id="mix"><span class="note">Turn of the ellipse per orbit</span><div id="turn" aria-live="polite"></div>
+<label for="fsp">Relativity dial, f<sub>SP</sub> <output id="ofsp"></output></label><input type="range" id="fsp" min="0" max="2" step="0.05" value="1">
+<label for="mext">Unseen mass inside the orbit <output id="omext"></output></label><input type="range" id="mext" min="0" max="20000" step="100" value="0">
+<p class="note" style="margin-top:2px">Spread-out mass, such as faint stars or dark matter, turns the ellipse backwards. About 19,000 suns' worth would hide relativity entirely.</p>
+<svg id="c3" height="260" role="img" aria-label="Turn of the ellipse over time, rising in a step at each closest approach"></svg>
+<span class="note">Arcminutes turned since 2010. The notch at each step comes from fitting a Newtonian ellipse to a relativistic orbit at every instant.</span></div></div>
+<h3 style="margin-top:48px;font-size:21px">Mercury's famous precession, for scale</h3>
+<p style="margin-top:4px">The same formula explains the 43 arcseconds per century that Newton could not account for in Mercury's orbit. Turn per orbit, on a scale where each vertical line is ten times the one before:</p>
+<div class="log" id="log"></div>
+</div></section>
+
+<style>#proof{background:var(--plate)}</style>
+<section class="band" id="proof"><div class="in">
+<h2>Three measurements, all consistent with Einstein</h2>
+<div class="two"><div><p>The GRAVITY instrument combines the four 8-metre telescopes of the VLT in Chile. Its team fits S2's orbit with the same dial used above and asks which value the data prefer.</p>
+<p>Relativity sits at 1 and Newton at 0. The 2024 fit puts Newton about 10 standard deviations away. It also limits unseen mass inside S2's orbit to roughly 1,200 suns, which would turn the ellipse back by only 0.8 arcminutes.</p>
+<p class="note">The 2020 Nobel Prize in Physics recognised the step before this one: Reinhard Genzel and Andrea Ghez shared half of it for discovering the compact object S2 orbits. Roger Penrose received the other half.</p></div>
+<div><h3>Measured f<sub>SP</sub></h3><span class="note">Bars show one standard error. 2020 uses S2; 2022 and 2024 use four stars.</span><svg id="c4" height="270" role="img" aria-label="2020: 1.10 plus or minus 0.19. 2022: 0.997 plus or minus 0.144. 2024: 1.135 plus or minus 0.110."></svg></div></div>
+</div></section>
+
+<style>table{width:100%;border-collapse:collapse;margin-top:26px}th{text-align:left;font-size:14px;color:var(--soft);padding:0 20px 8px 0}td{border-top:1px solid var(--line);padding:14px 20px 14px 0;vertical-align:top}td:first-child{font-weight:600;width:24%}@media(max-width:600px){td:first-child{width:auto}}</style>
+<section class="band" id="fixed"><div class="in">
+<h2>What the first version got wrong</h2>
+<div class="two"><p>This project began in February 2022 as a notebook. Its precession equation was right. Its frequency shift was not: the curve barely moved, because one of the velocities in it never changed.</p>
+<figure style="margin:0"><h3>Frequency shift, % of the emitted frequency</h3><svg id="c5" height="260" role="img" aria-label="The 2022 curve is flat at minus 2.5 percent; the corrected curve swings from minus 1.35 to plus 0.61 percent"></svg></figure></div>
+<table class="stack"><thead><tr><th>Part</th><th>In 2022</th><th>Now</th></tr></thead><tbody>
+<tr><td>Doppler shift</td><td>Radial velocity fixed at 7,700 km/s, which is S2's total speed at closest approach. The real radial velocity was used where total speed belonged.</td><td>Both velocities come from the simulated orbit at every instant.</td></tr>
+<tr><td>Einstein effect</td><td>Listed in the README but missing from the formula.</td><td>Included. It supplies up to 106 km/s of redshift.</td></tr>
+<tr><td>Starting position</td><td>A missing cos(Dec) factor placed S2 12% too close in right ascension, so it reached the black hole 22 days early. The notebook had noted that something looked off.</td><td>Closest approach falls on 2018.38, as published.</td></tr>
+<tr><td>Animation</td><td>The star ran 119 orbits while the displayed shift covered only the first 84 days.</td><td>Position, date and shift are read at the same instant.</td></tr>
+<tr><td>Velocity plot</td><td>Time in billions of years, labelled as years. Velocities included 11 km/s from the Sun's own motion.</td><td>Calendar years, relative to Sgr A*.</td></tr>
+<tr><td>Installation</td><td>The environment file listed none of the libraries used, and the code no longer runs on current galpy.</td><td>Only NumPy, SciPy and Matplotlib, with 11 tests.</td></tr>
+</tbody></table></div></section>
+
+<style>#run{border-top:1px solid var(--line)}pre{background:var(--ink);color:var(--bg);padding:18px;margin:0 0 10px}dl{display:grid;grid-template-columns:1fr auto;margin:14px 0 0}dt,dd{margin:0;padding:8px 0;border-top:1px solid var(--line)}dd{text-align:right;font-variant-numeric:tabular-nums}#run ul{padding-left:18px}#run li{margin:6px 0}</style>
+<section class="band" id="run"><div class="in"><h2>Run it yourself</h2><div class="two">
+<div><pre id="cmd">git clone https://github.com/tchardonnens/schwarzschild-precession
+cd schwarzschild-precession
+pip install -e ".[dev]"
+python precession.py   # figures + animation
+pytest                 # physics checks</pre><button id="copy">Copy commands</button>
+<h3 style="margin-top:32px">What the model leaves out</h3><ul><li>The black hole's spin, whose effect on S2 is at least 50 times smaller.</li><li>Relativistic corrections beyond the first order, and the bending of S2's light.</li><li>The pull of individual neighbouring stars.</li></ul>
+<p class="note">Light-travel time across the orbit, up to 7 days, is included in the dates of the light curves.</p></div>
+<div><h3>Inputs</h3><span class="note">Best fit of GRAVITY Collaboration (2020), Table E.1</span><dl><dt>Black hole mass</dt><dd>4.261 million suns</dd><dt>Distance</dt><dd>8,246.7 parsecs</dd><dt>Semi-major axis</dt><dd>125.058 mas (1,031 au)</dd><dt>Eccentricity</dt><dd>0.884649</dd><dt>Inclination</dt><dd>134.567°</dd><dt>Argument of pericentre</dt><dd>66.263°</dd><dt>Ascending node</dt><dd>228.171°</dd><dt>Closest approach</dt><dd>2018.379</dd></dl></div></div></div></section>
+
+<style>footer{background:#141414;color:#f0f0ed}footer .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}footer p{margin:0 0 8px;font-size:15px}</style>
+<footer class="band"><div class="in"><div><p><b>Schwarzschild precession</b></p><p>By Thomas Chardonnens. Simulation and figures run live in your browser.</p><p><a href="https://github.com/tchardonnens/schwarzschild-precession">Source on GitHub</a></p></div>
+<div><p><b>Sources</b></p><p><a href="https://arxiv.org/abs/2004.07187">GRAVITY 2020: precession of S2 detected</a></p><p><a href="https://arxiv.org/abs/2112.07478">GRAVITY 2022: mass distribution from four stars</a></p><p><a href="https://arxiv.org/abs/2409.12261">GRAVITY 2024: tighter limits on extended mass</a></p></div>
+<div><p><b>&nbsp;</b></p><p><a href="https://arxiv.org/abs/1807.09409">GRAVITY 2018: gravitational redshift of S2</a></p><p><a href="https://www.nobelprize.org/prizes/physics/2020/summary/">Nobel Prize in Physics 2020</a></p><p><a href="https://en.wikipedia.org/wiki/Schwarzschild_geodesics">Schwarzschild geodesics</a></p></div></div></footer>
+
+<script src="s2.js"></script>
+<script>{
+const $=i=>document.getElementById(i),N='http://www.w3.org/2000/svg',LAPS=8;
+const col=n=>{const e=document.createElement('i');e.style.color=`var(--${n})`;document.body.append(e);const c=getComputedStyle(e).color;e.remove();return c};
+let C={};const colours=()=>{for(const n of['ink','soft','line','red','blue','plate'])C[n]=col(n)};colours();
+const gr=S2.simulate({},LAPS*16.05),nw=S2.simulate({fSP:0},17),T0=gr.t0,SPAN=LAPS*gr.period-.1;
+const st={boost:60,view:0,t:T0+1.2,play:!matchMedia('(prefers-reduced-motion:reduce)').matches};
+const seg=(id,opts,get,set)=>{$(id).innerHTML=opts.map(([l,v])=>`<button data-v="${v}">${l}</button>`).join('');
+ const mark=()=>[...$(id).children].forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===get()));
+ $(id).onclick=e=>{const b=e.target.closest('button');if(b){set(+b.dataset.v);mark()}};mark()};
+
+/* ---- the plate ---- */
+const cv=$('sky'),cx=cv.getContext('2d');let W,H,map,track,ghost,box;
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const field=Array.from({length:150},()=>[rnd(),rnd(),.4+2.6*rnd()**5]);
+const src=()=>st.boost?gr:nw;
+const wrapT=t=>st.boost?t:T0+(t-T0)%nw.period;
+const pos=(o,t)=>{const s=o.at(t,st.boost);return st.view?[s.px/8246.7,s.py/8246.7]:[-s.ra,s.dec]};
+function build(){
+ const o=src(),n=st.boost?LAPS:1,pts=[];
+ const span=n*o.period;let t=T0;while(t<T0+span){pts.push([t,...pos(o,t)]);t+=.0035*Math.pow(o.at(t).r/119,1.05)}
+ track=pts;const b=st.boost;st.boost=1;ghost=[];t=T0;while(t<T0+nw.period+.1){ghost.push(pos(nw,t));t+=.02*Math.pow(nw.at(t).r/119,.9)}st.boost=b;
+ const all=pts.map(p=>[p[1],p[2]]).concat(ghost,[[0,0]]);
+ box=[0,1].flatMap(k=>[Math.min(...all.map(p=>p[k])),Math.max(...all.map(p=>p[k]))]);fit()}
+function fit(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);
+ const m=34,k=Math.min((W-2*m)/(box[1]-box[0]),(H-2*m)/(box[3]-box[2])),mx=(box[0]+box[1])/2,my=(box[2]+box[3])/2;
+ map=(x,y)=>[W/2+(x-mx)*k,H/2-(y-my)*k];map.k=k}
+function path(list,a=0){cx.beginPath();list.forEach((p,i)=>{const q=map(p[a],p[a+1]);i?cx.lineTo(...q):cx.moveTo(...q)});cx.stroke()}
+function draw(){
+ cx.clearRect(0,0,W,H);const now=wrapT(st.t),o=src();
+ cx.fillStyle=C.ink;for(const[a,b,r]of field){cx.globalAlpha=.1+.06*r;cx.beginPath();cx.arc(a*W,b*H,r*1.8,0,7);cx.fill();cx.globalAlpha=.4;cx.beginPath();cx.arc(a*W,b*H,r*.7,0,7);cx.fill()}
+ cx.globalAlpha=1;cx.strokeStyle=C.soft;cx.lineWidth=1.2;cx.setLineDash([4,5]);path(ghost);cx.setLineDash([]);
+ cx.strokeStyle=C.ink;cx.globalAlpha=.16;cx.lineWidth=1;path(track,1);
+ const done=track.filter(p=>p[0]<=now);const p=pos(o,now);done.push([now,...p]);
+ cx.globalAlpha=.85;cx.lineWidth=1.5;path(done,1);cx.globalAlpha=1;
+ const s=o.at(now),c=s.vr>0?C.red:C.blue,q=map(...p),g=map(0,0);
+ cx.strokeStyle=C.ink;cx.lineWidth=2;cx.beginPath();cx.moveTo(g[0]-10,g[1]);cx.lineTo(g[0]+10,g[1]);cx.moveTo(g[0],g[1]-10);cx.lineTo(g[0],g[1]+10);cx.stroke();
+ cx.fillStyle=c;cx.globalAlpha=.22;cx.beginPath();cx.arc(...q,17,0,7);cx.fill();cx.globalAlpha=1;cx.beginPath();cx.arc(...q,8,0,7);cx.fill();
+ cx.font='600 15px "Libre Franklin",sans-serif';
+ const tag=(t,x,y,f)=>{cx.lineWidth=5;cx.lineJoin='round';cx.strokeStyle=C.plate;cx.strokeText(t,x,y);cx.fillStyle=f;cx.fillText(t,x,y)};
+ tag('Sgr A*',Math.max(4,g[0]-62),g[1]+24,C.ink);
+ if(Math.hypot(q[0]-g[0],q[1]-g[1])>40){const w=cx.measureText('S2').width;tag('S2',q[0]+14+w>W?q[0]-14-w:q[0]+14,q[1]-12,c)}
+ cx.font='13px "Libre Franklin",sans-serif';const L=.05*map.k;cx.strokeStyle=C.ink;cx.lineWidth=2;cx.beginPath();cx.moveTo(6,H-10);cx.lineTo(6+L,H-10);cx.stroke();
+ tag(L>150?'0.05 arcsec, 412 au':'412 au',6,H-18,C.ink);
+ if(!st.view){tag('N',W-20,H-52,C.ink);tag('E',W-62,H-8,C.ink);cx.strokeStyle=C.ink;cx.lineWidth=1.5;cx.beginPath();cx.moveTo(W-15,H-46);cx.lineTo(W-15,H-13);cx.lineTo(W-48,H-13);cx.stroke()}
+ // read-outs always come from the true orbit
+ const f=n=>Math.round(n).toLocaleString('en-US');
+ $('read').innerHTML=[[st.t.toFixed(2),'year'],[f(s.r)+' au','from the black hole'],[f(s.speed)+' km/s','speed'],[(s.vr>0?'+':'−')+f(Math.abs(s.vr))+' km/s',s.vr>0?'moving away':'moving toward us']].map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join('');
+ const lam=2.1661*(1+s.z),x=l=>(l-2.145)/.057*100;$('lam').textContent=`Hydrogen line received at ${lam.toFixed(4)} µm, ${(s.freq/1e12).toFixed(2)} THz`;
+ $('spec').firstChild.style.left=x(2.1661)+'%';$('spec').lastChild.style.left=`calc(${x(lam)}% - 2px)`;
+ $('time').value=(st.t-T0)/SPAN}
+seg('boost',[['Newton',0],['True',1],['×20',20],['×60',60]],()=>st.boost,v=>{st.boost=v;build();draw()});
+seg('view',[['Earth',0],['Above the orbit',1]],()=>st.view,v=>{st.view=v;build();draw()});
+const label=()=>$('play').textContent=st.play?'Pause':'Play';label();
+let last=0,seen=true;const tick=n=>{const d=Math.min(.05,(n-last)/1000);last=n;if(!st.play)return;
+ if(seen){const r=src().at(wrapT(st.t)).r;st.t+=d*2.4*Math.min(1,.02+(r/900)**1.4);if(st.t>T0+SPAN)st.t=T0;draw()}requestAnimationFrame(tick)};
+const go=()=>requestAnimationFrame(n=>{last=n;tick(n)});
+$('play').onclick=()=>{st.play=!st.play;label();if(st.play)go()};
+$('time').oninput=e=>{st.t=T0+e.target.value*SPAN;if(st.play){st.play=false;label()}draw()};
+$('peri').onclick=()=>{st.t=2018.1;if(!st.play&&!matchMedia('(prefers-reduced-motion:reduce)').matches){st.play=true;label();go()}draw()};
+const eye=new IntersectionObserver(e=>seen=e[0].isIntersecting);eye.observe(cv);
+
+/* ---- charts ---- */
+const el=(t,a,x)=>`<${t} ${Object.entries(a).map(([k,v])=>`${k}="${v}"`).join(' ')}>${x??''}</${t}>`;
+function chart(id,{x:[x0,x1],y:[y0,y1],xt,yt,yf=v=>v,xf=v=>v,body,read}){
+ const s=$(id),w=s.clientWidth,h=s.height.baseVal.value,L=46,R=8,T=14,B=28;
+ const X=v=>L+(v-x0)/(x1-x0)*(w-L-R),Y=v=>h-B-(v-y0)/(y1-y0)*(h-T-B);
+ s.innerHTML=yt.map(v=>el('line',{x1:L,x2:w-R,y1:Y(v),y2:Y(v),stroke:'var(--line)'})+el('text',{x:L-8,y:Y(v)+4,'text-anchor':'end'},yf(v))).join('')
+  +xt.map((v,i)=>el('text',{x:X(v),y:h-6,'text-anchor':'middle'},xf(v))).join('')+body(X,Y)+(read?`<g class="h"></g>`:'');
+ if(read){const g=s.querySelector('.h');s.onpointermove=e=>{const b=s.getBoundingClientRect(),v=Math.min(x1,Math.max(x0,x0+(e.clientX-b.left-L)/(w-L-R)*(x1-x0))),[ys,t]=read(v),px=X(v),r=px>w/2;
+  g.innerHTML=el('line',{x1:px,x2:px,y1:T,y2:h-B,stroke:'var(--ink)'})+ys.map(y=>el('circle',{cx:px,cy:Y(y),r:4.5,fill:'var(--ink)'})).join('')+el('text',{x:px+(r?-9:9),y:T+10,'text-anchor':r?'end':'start',style:'fill:var(--ink);font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:5px'},t)};s.onpointerleave=()=>g.innerHTML=''}}
+const line=(P,X,Y)=>P.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)).join('');
+const samp=(o,a,b,n)=>Array.from({length:n},(_,i)=>o.at(a+(b-a)*i/(n-1)));
+const big=(x,y,t,c,a='start')=>el('text',{x,y,'text-anchor':a,style:`fill:var(--${c});font-weight:600`},t);
+let zoom=0;
+function light(){const r=zoom?[2017.6,2019.2]:[2010.4,2026.4],xt=zoom?[2018,2018.5,2019]:[2012,2016,2020,2024],P=samp(gr,r[0]-(zoom?0:.02),r[1],1800);
+ const rest=S2.BR_GAMMA/1e12,small=$('c1').clientWidth<420;
+ const inv=v=>P.reduce((m,p)=>Math.abs(p.tObs-v)<Math.abs(m.tObs-v)?p:m);
+ chart('c1',{x:r,y:[136,139.6],xt,yt:[136,137,138,139],read:v=>{const p=inv(v);return[[p.freq/1e12],`${v.toFixed(2)}: ${(p.freq/1e12).toFixed(2)} THz`]},body:(X,Y)=>{
+  const parts=[];let cur=[];P.forEach((p,i)=>{const q=[Math.max(r[0],p.tObs),p.freq/1e12];cur.push(q);const nx=P[i+1];if(!nx||(nx.z>0)!==(p.z>0)){parts.push([cur,p.z>0]);cur=[q]}});
+  return el('line',{x1:X(r[0]),x2:X(r[1]),y1:Y(rest),y2:Y(rest),stroke:'var(--ink)','stroke-dasharray':'4 4'})+parts.map(([c,k])=>el('path',{d:line(c,X,Y),fill:'none',stroke:`var(--${k?'red':'blue'})`,'stroke-width':2.5})).join('')
+  +big(X(r[1]),Y(rest)+18,'as emitted','ink','end')+big(X(zoom?2018.12:2017.6),Y(zoom?136.35:136.6),'redshifted','red','end')+big(X(zoom?2018.85:2019.6),Y(139.38),'blueshifted','blue')}});
+ chart('c2',{x:r,y:[0,220],xt,yt:[0,50,100,150,200],read:v=>{const p=inv(v);return[[p.grav,p.grav+p.transverse],`${(p.grav+p.transverse).toFixed(0)} km/s`]},body:(X,Y)=>{
+  const a=P.map(p=>[Math.max(r[0],p.tObs),p.grav]),b=P.map(p=>[Math.max(r[0],p.tObs),p.grav+p.transverse]),z=[[r[1],0],[r[0],0]];
+  const lx=X(zoom?2018.52:2018.9);
+  return el('path',{d:line([...b,...z],X,Y)+'Z',fill:'var(--pale)'})+el('path',{d:line([...a,...z],X,Y)+'Z',fill:'var(--red)'})
+  +big(lx,Y(150),small?'Speed, 100':'Speed (transverse), up to 100','ink')+big(zoom?X(2018.6):lx,Y(zoom?107:75),small?'Gravity, 106':'Gravity (Einstein), up to 106','red')}})}
+seg('zoom',[['One full orbit',0],['Closest approach',1]],()=>zoom,v=>{zoom=v;light()});
+
+function mix(){const f=+$('fsp').value,m=+$('mext').value,o=S2.simulate({fSP:f,mExt:m},40),A=180/Math.PI*60;
+ const lap=(o.at(o.t0+o.period).w-o.at(o.t0).w)*A;
+ $('ofsp').textContent=f.toFixed(2)+(f===1?' (Einstein)':f===0?' (Newton)':'');$('omext').textContent=m.toLocaleString('en-US')+' suns';
+ $('turn').textContent=(Math.abs(lap)<.05?'0.0':(lap>0?'+':'−')+Math.abs(lap).toFixed(1))+'′';
+ const P=[];for(let t=o.t0;t<2048;t+=.012*Math.pow(o.at(t).r/119,.9))P.push([t,o.at(t).w*A]);
+ chart('c3',{x:[2010.4,2048],y:[-30,52],xt:[2018,2026,2034,2042],yt:[-25,0,25,50],yf:v=>String(v).replace('-','−')+'′',body:(X,Y)=>el('line',{x1:X(2010.4),x2:X(2048),y1:Y(0),y2:Y(0),stroke:'var(--ink)'})+el('path',{d:line(P,X,Y),fill:'none',stroke:'var(--red)','stroke-width':2.5}),read:v=>{const w=o.at(v).w*A;return[[w],`${v.toFixed(1)}: ${w.toFixed(1)}′`]}})}
+$('fsp').oninput=$('mext').oninput=mix;
+
+const S=[['Mercury, around the Sun',.1035,'0.10″'],['Hulse–Taylor pulsar',13.46,'13″'],['S2',729.4,'12′ 9″',1],['S29, a star that dives closer',827,'13′ 47″']];
+$('log').innerHTML=S.map(([n,v,t,m])=>`<span>${n}</span><span><i class="${m?'me':''}" style="width:${(Math.log10(v)+2)/5*100}%"></i></span><b>${t}</b>`).join('');
+
+function proof(){const D=[['2020',1.10,.19],['2022',.997,.144],['2024',1.135,.110]];
+ chart('c4',{x:[-.1,1.5],y:[0,3.6],xt:[0,.5,1],yt:[],body:(X,Y)=>[[0,'Newton','start',6],[1,'Einstein','start',6]].map(([v,t,a,d])=>el('line',{x1:X(v),x2:X(v),y1:14,y2:242,stroke:'var(--ink)','stroke-width':v?2:1,'stroke-dasharray':v?'':'4 4'})+big(X(v)+d,24,t,'ink',a)).join('')
+  +D.map(([y,v,e],i)=>{const h=Y(2.6-i);return el('line',{x1:X(v-e),x2:X(v+e),y1:h,y2:h,stroke:'var(--red)','stroke-width':4})+el('circle',{cx:X(v),cy:h,r:7,fill:'var(--red)'})+big(X(.06),h-2,y,'ink')+el('text',{x:X(.06),y:h+15},`${v.toFixed(i?3:2)} ± ${e.toFixed(i?3:2)}`)}).join('')})}
+function before(){const P=samp(gr,2010.4,2026.4,1500),K=samp(nw,2010.4,2026.4,300),c=S2.C_KMS;
+ const old=v=>(-7700/c+(7700/c)**2-v*v/2/c/c)*100;
+ chart('c5',{x:[2010.4,2026.4],y:[-3,1],xt:[2012,2016,2020,2024],yt:[-3,-2,-1,0,1],yf:v=>(v>0?'+':'')+String(v).replace('-','−')+'%',body:(X,Y)=>
+  el('path',{d:line(K.map(p=>[p.t,old(p.vr)]),X,Y),fill:'none',stroke:'var(--soft)','stroke-width':2,'stroke-dasharray':'6 4'})+el('path',{d:line(P.map(p=>[p.tObs,(1/(1+p.z)-1)*100]).filter(p=>p[0]>=2010.4&&p[0]<=2026.4),X,Y),fill:'none',stroke:'var(--red)','stroke-width':2.5})
+  +big(X(2010.8),Y(-2.5)-9,'2022 version','soft')+big(X(2019.6),Y(.62),'Corrected','red')})}
+const all=()=>{light();mix();proof();before()};
+build();draw();all();if(st.play)go();
+let ww=innerWidth;addEventListener('resize',()=>{fit();draw();if(innerWidth!==ww){ww=innerWidth;all()}});
+const theme=()=>{colours();draw()};const themeObs=new MutationObserver(theme);themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',theme);
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('cmd').textContent);$('copy').textContent='Copied'}catch{getSelection().selectAllChildren($('cmd'));$('copy').textContent='Selected, press Ctrl/Cmd+C'}setTimeout(()=>$('copy').textContent='Copy commands',2500)};
+}</script></body></html>
